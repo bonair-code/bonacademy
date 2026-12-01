@@ -143,9 +143,9 @@ export function useCompliance(
     /** Konu üyeleri — kurs kimliğinden konuyu karşılayan bütün kurslara. */
     const courseRows = courses as (AnyRow & { id: string; title: string })[];
     const courseById = new Map(courseRows.map((c) => [c.id, c]));
+    const subjects = groupSubjects(courseRows);
     const membersOf = new Map<string, typeof courseRows>();
-    for (const sub of groupSubjects(courseRows))
-      for (const m of sub.members) membersOf.set(m.id, sub.members);
+    for (const sub of subjects) for (const m of sub.members) membersOf.set(m.id, sub.members);
 
     const openAssignments = assignments.filter((a) => isAssignmentOpen(a.status));
     const assignedSet = openAssignmentSet(assignments);
@@ -247,29 +247,37 @@ export function useCompliance(
      * zorunlu olmayan bir eğitimi kimseye eksik yazmak yanlış olur.
      */
     for (const u of activeUsers) {
-      for (const c of courseRows) {
-        if (requirementFor(c as any, u.jobTitleIds ?? [], scopes, u.subScopeIds ?? [])) continue;
-        // Takibi elle durdurulmuş eğitim uyarı üretmez. Bayrak yalnızca
-        // zorunlu olmayanda geçerli; zorunlu olanlar zaten üstteki
-        // döngüde ele alınıp buraya hiç gelmiyor.
-        if ((u.untrackedCourseIds ?? []).includes(c.id)) continue;
-        const k = `${u.id}|${c.id}`;
-        const ticked = heldMethods(u, c.id);
+      /**
+       * KONU üzerinde dönülüyor, kurs üzerinde değil. Bir konunun birden
+       * çok kursu olabiliyor (ilk eğitim + o revizyona özel sürüm); kurs
+       * üzerinde dönüp kapsamayı konudan almak, aynı kaydı her üye için
+       * bir kez listeliyordu.
+       */
+      for (const sub of subjects) {
+        // Üyelerden biri bile zorunluysa üstteki döngü zaten ele aldı.
+        if (
+          sub.members.some((m) =>
+            requirementFor(m as any, u.jobTitleIds ?? [], scopes, u.subScopeIds ?? [])
+          )
+        )
+          continue;
+        // Takibi elle durdurulmuşsa uyarı yok. Bayrak hangi üyeye
+        // yazıldıysa konunun tamamını susturur.
+        const untracked = u.untrackedCourseIds ?? [];
+        if (sub.members.some((m) => untracked.includes(m.id))) continue;
+
         // Metod bazlı eğitimde en kötü metod belirler — üstteki döngüyle
         // aynı kural, iki ekran ayrışmasın.
+        const mc = sub.members.find((m) => methodsOf(m as any).length > 0) ?? sub.primary;
+        const ticked = heldMethods(u, mc.id);
         const worst =
-          methodsOf(c as any).length > 0 && ticked.length > 0
-            ? worstOf(methodBreakdown(ticked, methodRecs.get(k) ?? []))
+          methodsOf(mc as any).length > 0 && ticked.length > 0
+            ? worstOf(methodBreakdown(ticked, methodRecs.get(`${u.id}|${mc.id}`) ?? []))
             : null;
         if (worst && worst.missing.length > 0) continue; // elinde yok; "eksik" demiyoruz
         const exp = worst
           ? worst.expiry
-          : resolveSubjectCoverage(
-              u.id,
-              membersOf.get(c.id) ?? [c as (typeof courseRows)[number]],
-              done,
-              courseById
-            )?.expiry ?? null;
+          : resolveSubjectCoverage(u.id, sub.members, done, courseById)?.expiry ?? null;
         if (!exp) continue;
         const days = Math.round((exp.getTime() - now) / DAY);
         if (days > 90) continue;
@@ -277,8 +285,8 @@ export function useCompliance(
           userId: u.id,
           userName: u.name ?? "",
           departmentId: u.departmentId ?? null,
-          courseId: c.id,
-          courseTitle: c.title ?? "",
+          courseId: sub.primary.id,
+          courseTitle: sub.name,
           kind: days < 0 ? "EXPIRED" : "SOON",
           days,
         });

@@ -423,7 +423,11 @@ export function TrainingMatrix() {
      * çıkıyor ve basılı formun anahtarında ne demek olduğu yazıyor.
      */
     const required = c.members.some((m) => isRequired(u, m));
-    if ((u.untrackedCourseIds ?? []).includes(c.id)) return { kind: "NA", untracked: true };
+    // Bayrak hangi üyeye yazıldıysa konunun tamamını susturur: kişi
+    // sayfası satırın kursuna yazıyor, çeşidi olan konuda o kurs
+    // sütunun birincil kursundan farklı olabiliyor.
+    const untracked = u.untrackedCourseIds ?? [];
+    if (c.members.some((m) => untracked.includes(m.id))) return { kind: "NA", untracked: true };
 
     // Metodlar kursun üzerinde; konuda metodu olan üye hangisiyse o geçerli.
     const mc = c.members.find((m) => methodsOf(m).length > 0) ?? c;
