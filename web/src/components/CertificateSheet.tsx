@@ -110,16 +110,10 @@ export function CertificateSheet({ cert }: { cert: Cert }) {
       .catch(() => setQr(""));
   }, [verifyUrl]);
 
-  // Sinav yoksa satir hic yazilmaz. "Exam: Not required" bir bilgi degil,
-  // olmayan bir seyin ilani; belgede yeri yok.
-  const examText =
-    cert.issuedVia === "IMPORT"
-      ? null
-      : cert.examScore != null
-      ? `Exam Score: ${cert.examScore}%${
-          cert.examPassingScore != null ? ` (pass mark ${cert.examPassingScore}%)` : ""
-        }`
-      : null;
+  // Sınav puanı belgede YAZMIYOR (karar: 02.12.2026). Sertifika
+  // "bu eğitimi başarıyla tamamladı" belgesidir; kaç puan aldığı
+  // belgenin konusu değil. Puan sistemde duruyor — atama kaydında ve
+  // sertifika dokümanında — yalnızca basılı belgede gösterilmiyor.
 
   return (
     <div
@@ -280,14 +274,6 @@ export function CertificateSheet({ cert }: { cert: Cert }) {
               <div className="text-slate-700" style={{ fontSize: "1.35cqw" }}>
                 By {ORG.issuedBy}
               </div>
-              {examText && (
-                <div
-                  className="font-semibold text-slate-800"
-                  style={{ fontSize: "1.35cqw", marginTop: "0.5cqw" }}
-                >
-                  {examText}
-                </div>
-              )}
             </div>
 
             {/* Alt şerit — tek satırda üç sütun:
